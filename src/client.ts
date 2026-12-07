@@ -107,7 +107,18 @@ export class DropInBlogClient {
       headers['X-Dib-Package'] = this.config.packageSource;
     }
 
-    const response = await this.config.fetchImpl(url.toString(), { headers });
+    // Next.js caches a fetch without its own cache option in its Data Cache
+    // until the next deploy when the route sets fetchCache = 'default-cache',
+    // as Catalyst's [locale] layout does. Expire it with the client cache, and
+    // never store a preview. Other fetch implementations ignore `next`.
+    const cacheInit = skipCache
+      ? { cache: 'no-store' as const }
+      : { next: { revalidate: Math.ceil(this.config.cacheTtlMs / 1000) } };
+
+    const response = await this.config.fetchImpl(url.toString(), {
+      headers,
+      ...cacheInit,
+    } as RequestInit);
 
     if (!response.ok) {
       const errorPayload = await response.text();
