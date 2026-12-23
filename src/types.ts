@@ -22,6 +22,7 @@ export type HeadData = {
   noindex?: boolean;
   fonts?: MaybeArray<string>;
   js?: MaybeArray<ScriptDescriptor>;
+  js_search?: string;
   css?: MaybeArray<string>;
 };
 

@@ -1,7 +1,13 @@
 'use client';
 
 import React, { ReactNode, useEffect, useRef, forwardRef } from 'react';
-import { applyHeadData, buildHeadDescriptors, HeadDescriptor } from './head';
+import {
+  applyHeadData,
+  buildHeadDescriptors,
+  clearHeadData,
+  HeadDescriptor,
+  SEARCH_DIALOG_ID,
+} from './head';
 import { HeadData, HeadItems } from './types';
 
 type ContentTag = 'article' | 'section' | 'div';
@@ -26,6 +32,18 @@ const hashBodyHtml = (value: string) => {
   return hash.toString();
 };
 
+// DropInBlog's search script attaches to one dialog and runs once per page load.
+// When a client-side navigation renders a new, empty dialog, swap the working
+// one back in.
+const restoreSearchDialog = (container: HTMLElement) => {
+  const working = (window as { dibSearchDialog?: HTMLDialogElement | null }).dibSearchDialog;
+  const rendered = container.querySelector(`#${SEARCH_DIALOG_ID}`);
+  if (!working || !rendered || rendered === working) return;
+  // Left open when the visitor navigated away
+  if (working.open) working.close();
+  rendered.replaceWith(working);
+};
+
 export const DropInBlogContent = forwardRef<HTMLElement, DropInBlogContentProps>(
   ({
     as = 'article',
@@ -39,6 +57,7 @@ export const DropInBlogContent = forwardRef<HTMLElement, DropInBlogContentProps>
       if (!bodyHtml) return;
       const node = containerRef.current;
       if (!node) return;
+      restoreSearchDialog(node);
       const signature = hashBodyHtml(bodyHtml);
       if (node.getAttribute(INLINE_SIGNATURE_ATTR) === signature) {
         return;
@@ -150,6 +169,11 @@ export const DropInBlogHead: React.FC<DropInBlogHeadProps> = ({
     if (!immediate) return;
     applyHeadData(headData, { headItems });
   }, [immediate, headData, headItems]);
+
+  useEffect(() => {
+    if (!immediate) return;
+    return () => clearHeadData();
+  }, [immediate]);
 
   if (immediate || !descriptors.length) return null;
 

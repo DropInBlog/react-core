@@ -189,7 +189,7 @@ Manages SEO meta tags, JSON-LD schema, stylesheets, and fonts in the document `<
 />
 ```
 
-- **`immediate={true}`** (default) — writes tags directly to `document.head` and returns `null`. Best for SPAs.
+- **`immediate={true}`** (default) — writes tags directly to `document.head` and returns `null`. When it unmounts, it removes them and restores your site's own title and meta tags. Best for SPAs.
 - **`immediate={false}`** — returns React elements instead, for frameworks that manage `<head>` themselves.
 
 ## Requirements & guarantees

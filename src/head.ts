@@ -8,6 +8,10 @@ export interface HeadDescriptor {
 
 const MANAGED_ATTR = 'data-dropinblog-managed';
 const PERSIST_ATTR = 'data-dropinblog-persist';
+// Links a page has only one of. Others, such as stylesheet and alternate, are
+// added next to the site's own.
+const SINGLE_LINK_RELS = new Set(['canonical', 'next', 'prev']);
+export const SEARCH_DIALOG_ID = 'dib-search-dialog';
 const loadedExternalScripts = new Set<string>();
 
 const toArray = <T>(value?: MaybeArray<T>): T[] => {
@@ -114,6 +118,8 @@ const normalizeScriptAttributes = (entry: ScriptDescriptor) => {
 
 interface ManagedDocument extends Document {
   __dropinblogHeadSignature?: string;
+  /** The site's own tags the blog replaced, put back by clearHeadData. */
+  __dropinblogReplacedTags?: Element[];
 }
 
 export function buildHeadDescriptors(
@@ -184,7 +190,11 @@ export function buildHeadDescriptors(
     });
   });
 
-  toArray(headData.js).forEach((script) => {
+  const scripts = toArray(headData.js);
+  if (headData.js_search) {
+    scripts.push({ src: headData.js_search, type: 'module', async: true });
+  }
+  scripts.forEach((script) => {
     try {
       const attributes = normalizeScriptAttributes(script);
       descriptors.push({
@@ -230,43 +240,42 @@ function getDocument(target?: Document) {
   return undefined;
 }
 
-function removeConflictingElement(head: HTMLHeadElement, descriptor: HeadDescriptor) {
+function removeConflictingElement(
+  head: HTMLHeadElement,
+  descriptor: HeadDescriptor,
+  replacedTags: Element[]
+) {
   const tag = descriptor.tag.toLowerCase();
+  const replace = (node: Element) => {
+    if (node.hasAttribute(MANAGED_ATTR)) return;
+    replacedTags.push(node);
+    node.remove();
+  };
 
   if (tag === 'meta') {
     const name = descriptor.attributes?.name;
     const property = descriptor.attributes?.property;
 
     if (name) {
-      head.querySelectorAll(`meta[name="${name}"]`).forEach((node) => {
-        if (!node.hasAttribute(MANAGED_ATTR)) {
-          node.remove();
-        }
-      });
+      head.querySelectorAll(`meta[name="${name}"]`).forEach(replace);
     } else if (property) {
-      head.querySelectorAll(`meta[property="${property}"]`).forEach((node) => {
-        if (!node.hasAttribute(MANAGED_ATTR)) {
-          node.remove();
-        }
-      });
+      head.querySelectorAll(`meta[property="${property}"]`).forEach(replace);
     }
   } else if (tag === 'link') {
     const rel = descriptor.attributes?.rel;
-    if (rel) {
-      head.querySelectorAll(`link[rel="${rel}"]`).forEach((node) => {
-        if (!node.hasAttribute(MANAGED_ATTR)) {
-          node.remove();
-        }
-      });
+    if (rel && SINGLE_LINK_RELS.has(rel)) {
+      head.querySelectorAll(`link[rel="${rel}"]`).forEach(replace);
     }
   } else if (tag === 'title') {
-      head.querySelectorAll('title').forEach((node) => {
-          if (!node.hasAttribute(MANAGED_ATTR)) {
-              node.remove();
-          }
-      });
+    head.querySelectorAll('title').forEach(replace);
   }
+}
 
+function removeManagedTags(head: HTMLHeadElement) {
+  head.querySelectorAll(`[${MANAGED_ATTR}]`).forEach((node) => {
+    if (node.getAttribute(PERSIST_ATTR) === 'true') return;
+    node.remove();
+  });
 }
 
 function createElement(doc: Document, descriptor: HeadDescriptor) {
@@ -319,24 +328,44 @@ export function applyHeadData(
     return;
   }
 
-  head.querySelectorAll(`[${MANAGED_ATTR}]`).forEach((node) => {
-    if (node.getAttribute(PERSIST_ATTR) === 'true') return;
-    node.remove();
-  });
+  removeManagedTags(head);
 
   if (!descriptors.length) {
     managedDoc.__dropinblogHeadSignature = signature;
     return;
   }
 
+  const replacedTags = (managedDoc.__dropinblogReplacedTags ??= []);
+
   descriptors.forEach((descriptor) => {
-    removeConflictingElement(head, descriptor);
+    // The search script gives up when the page has no search dialog and never
+    // runs again, so it waits for the first page that has one.
+    if (
+      headData?.js_search &&
+      descriptor.attributes?.src === headData.js_search &&
+      !doc.getElementById(SEARCH_DIALOG_ID)
+    ) {
+      return;
+    }
+    removeConflictingElement(head, descriptor, replacedTags);
     const element = createElement(doc, descriptor);
     if (!element) return;
     head.appendChild(element);
   });
 
   managedDoc.__dropinblogHeadSignature = signature;
+}
+
+/** Removes the blog's tags and puts back the site's own that they replaced. */
+export function clearHeadData() {
+  const doc = getDocument() as ManagedDocument | undefined;
+  if (!doc?.head) return;
+
+  removeManagedTags(doc.head);
+  // First in the head, because the browser shows the first title it finds.
+  doc.head.prepend(...(doc.__dropinblogReplacedTags ?? []));
+  doc.__dropinblogReplacedTags = undefined;
+  doc.__dropinblogHeadSignature = undefined;
 }
 
 export { MANAGED_ATTR as DROPINBLOG_MANAGED_ATTR };
