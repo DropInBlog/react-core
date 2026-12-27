@@ -1,6 +1,6 @@
 'use client';
 
-import React, { ReactNode, useEffect, useRef, forwardRef } from 'react';
+import React, { ReactNode, useEffect, useRef, useSyncExternalStore, forwardRef } from 'react';
 import {
   applyHeadData,
   buildHeadDescriptors,
@@ -51,6 +51,8 @@ const alignMenu = () => {
   (window as { dibAdjustMenuAlignment?: () => void }).dibAdjustMenuAlignment?.();
 };
 
+const subscribeToNothing = () => () => {};
+
 export const DropInBlogContent = forwardRef<HTMLElement, DropInBlogContentProps>(
   ({
     as = 'article',
@@ -59,6 +61,9 @@ export const DropInBlogContent = forwardRef<HTMLElement, DropInBlogContentProps>
     ...rest
   }, forwardedRef) => {
     const containerRef = useRef<HTMLElement | null>(null);
+    // True only while hydrating server-rendered HTML, whose inline scripts the
+    // browser has already run.
+    const isHydrating = useSyncExternalStore(subscribeToNothing, () => false, () => true);
 
     useEffect(() => {
       if (!bodyHtml) return;
@@ -80,8 +85,7 @@ export const DropInBlogContent = forwardRef<HTMLElement, DropInBlogContentProps>
           return;
         }
         try {
-          const fn = new Function(content);
-          fn.call(window);
+          if (!isHydrating) new Function(content).call(window);
           script.setAttribute(INLINE_SCRIPT_ATTR, 'true');
           executedInlineScripts.add(scriptHash);
         } catch (error) {
