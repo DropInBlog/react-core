@@ -44,6 +44,13 @@ const restoreSearchDialog = (container: HTMLElement) => {
   rendered.replaceWith(working);
 };
 
+// DropInBlog's CSS hides the category and search menu until its script aligns it,
+// which the script does once per page load. Before the script has loaded this does
+// nothing, and the script aligns the first menu itself.
+const alignMenu = () => {
+  (window as { dibAdjustMenuAlignment?: () => void }).dibAdjustMenuAlignment?.();
+};
+
 export const DropInBlogContent = forwardRef<HTMLElement, DropInBlogContentProps>(
   ({
     as = 'article',
@@ -58,6 +65,7 @@ export const DropInBlogContent = forwardRef<HTMLElement, DropInBlogContentProps>
       const node = containerRef.current;
       if (!node) return;
       restoreSearchDialog(node);
+      requestAnimationFrame(alignMenu);
       const signature = hashBodyHtml(bodyHtml);
       if (node.getAttribute(INLINE_SIGNATURE_ATTR) === signature) {
         return;
